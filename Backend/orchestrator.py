@@ -1,11 +1,16 @@
-# backend/orchestrator.py
-
 import os
 import openai
 import json
 from dotenv import load_dotenv
 
-from agents import timetable_agent, faculty_agent, menu_agent, events_agent, places_agent
+from agents import (
+    timetable_agent,
+    faculty_agent,
+    menu_agent,
+    events_agent,
+    places_agent,
+    newcomer_agent  # ✅ New agent included
+)
 
 # Load environment variables
 load_dotenv()
@@ -18,8 +23,8 @@ openai.api_key = os.getenv("OPENAI_API_KEY")
 def classify_intent(message: str) -> dict:
     system_prompt = (
         "You are a helpful campus assistant. "
-        "Classify the user’s question into one of: timetable, faculty, menu, events, places, general. "
-        "Extract any parameters like subject, day, name, location etc. "
+        "Classify the user’s question into one of: timetable, faculty, menu, events, places, newcomer, general. "
+        "Extract any parameters like subject, day, name, type, or location etc. "
         "Respond ONLY in valid JSON like this:\n"
         "{\"intent\": \"timetable\", \"params\": {\"day\": \"Monday\"}}"
     )
@@ -36,15 +41,13 @@ def classify_intent(message: str) -> dict:
         )
 
         content = response.choices[0].message["content"]
-        print("🔍 RAW LLM RESPONSE:", content)  # <-- ADD THIS LINE
+        print("🔍 RAW LLM RESPONSE:", content)
 
         return json.loads(content)
 
     except Exception as e:
         print(f"[Error in classify_intent]: {e}")
         return {"intent": "general", "params": {}}
-
-
 
 # -------------------------
 # Routing to Functional Agents
@@ -63,6 +66,8 @@ def route_to_agent(intent: str, params: dict):
                 return events_agent.handle(params)
             case "places":
                 return places_agent.handle(params)
+            case "newcomer":  # ✅ New routing logic
+                return newcomer_agent.handle(params)
             case _:
                 return [{"info": "🤖 I’m not sure how to help with that."}]
     except Exception as e:

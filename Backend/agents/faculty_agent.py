@@ -1,46 +1,38 @@
-# backend/agents/faculty_agent.py
-
-from supabase import create_client, Client
+from supabase import create_client
 import os
 from dotenv import load_dotenv
 
+# Load environment variables
 load_dotenv()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def handle(params):
-    subject = params.get("subject")
-
-    if not subject:
-        return [{"info": "Please specify a subject name to find the faculty handling it."}]
+    subject = params.get("subject", "").lower()
 
     try:
-        # Query faculty table where the subject matches (case insensitive match)
         response = (
             supabase
-            .table("faculty")
+            .table("faculty_course_view")
             .select("*")
-            .ilike("subject", f"%{subject}%")
+            .or_(
+                f"course_name.ilike.%{subject}%,shortform.ilike.%{subject}%"
+            )
             .execute()
         )
 
-        data = response.data
+        if not response.data:
+            return [{"name": "Error", "subject": subject, "email": "N/A"}]
 
-        if not data:
-            return [{"info": f"No faculty found for subject '{subject}'."}]
-
-        results = []
-        for faculty in data:
-            results.append({
-                "name": faculty.get("name", "Unknown"),
-                "subject": faculty.get("subject", subject),
-                "email": faculty.get("email", "N/A")
-            })
-
-        return results
+        row = response.data[0]
+        return [{
+            "name": row.get("faculty_name", "Unknown"),
+            "subject": row.get("course_name", subject),
+            "email": row.get("email", "N/A")
+        }]
 
     except Exception as e:
-        print(f"[FacultyAgent Error] {e}")
-        return [{"info": "⚠️ Error fetching faculty details. Try again later."}]
+        print(f"[faculty_agent error]: {e}")
+        return [{"name": "Error", "subject": subject, "email": "N/A"}]

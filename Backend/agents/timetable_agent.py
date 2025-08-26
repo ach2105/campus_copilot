@@ -1,24 +1,26 @@
-# backend/agents/timetable_agent.py
-
-from supabase import create_client, Client
+from supabase import create_client
 import os
 from dotenv import load_dotenv
+import datetime
 
 load_dotenv()
 
-# Supabase connection
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def handle(params):
-    day = params.get("day")
+    raw_day = params.get("day", "Monday")
 
-    if not day:
-        return [{"info": "Please specify a day (e.g., Monday, Tuesday) to get your timetable."}]
+    if raw_day.lower() == "today":
+        day = datetime.datetime.today().strftime('%A')
+    else:
+        day = raw_day.capitalize()
+
+    print(f"[timetable_agent] Looking for timetable on {day}")
 
     try:
-        # Query the timetable table for the given day
         response = (
             supabase
             .table("timetable")
@@ -27,23 +29,20 @@ def handle(params):
             .execute()
         )
 
-        data = response.data
+        if not response.data:
+            return [{"course": "None", "start_time": "N/A", "end_time": "N/A", "room": "N/A"}]
 
-        if not data:
-            return [{"info": f"No classes found for {day}."}]
-
-        # Format results
-        results = []
-        for entry in data:
-            results.append({
-                "course": entry.get("subject", "Unknown"),
-                "start_time": entry.get("start_time", "N/A"),
-                "end_time": entry.get("end_time", "N/A"),
-                "room": entry.get("room", "N/A")
+        formatted = []
+        for row in response.data:
+            formatted.append({
+                "course": row.get("course", "Unknown"),
+                "start_time": row.get("start_time", "N/A"),
+                "end_time": row.get("end_time", "N/A"),
+                "room": row.get("room", "N/A")
             })
 
-        return results
+        return formatted
 
     except Exception as e:
-        print(f"[TimetableAgent Error] {e}")
-        return [{"info": "⚠️ Failed to fetch timetable. Please try again."}]
+        print(f"[timetable_agent error]: {e}")
+        return [{"course": "Error", "start_time": "N/A", "end_time": "N/A", "room": "N/A"}]

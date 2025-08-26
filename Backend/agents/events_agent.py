@@ -1,6 +1,4 @@
-# backend/agents/events_agent.py
-
-from supabase import create_client, Client
+from supabase import create_client
 import os
 from dotenv import load_dotenv
 
@@ -8,34 +6,26 @@ load_dotenv()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def handle(params):
     try:
-        # Optional: support filtering by category (e.g., "Tech" or "Cultural")
-        category = params.get("category")
+        response = supabase.table("events").select("*").execute()
 
-        query = supabase.table("events").select("*")
-        if category:
-            query = query.ilike("category", f"%{category}%")
+        if not response.data:
+            return [{"name": "No events", "date": "N/A", "location": "N/A", "category": "N/A"}]
 
-        response = query.execute()
-        events = response.data
-
-        if not events:
-            return [{"info": "No events found at the moment."}]
-
-        result = []
-        for event in events:
-            result.append({
-                "name": event.get("name", "Untitled Event"),
-                "date": event.get("date", "TBD"),
-                "location": event.get("location", "TBD"),
-                "category": event.get("category", "General")
-            })
-
-        return result
+        return [
+            {
+                "name": e.get("name", "Unknown"),
+                "date": e.get("date", "N/A"),
+                "location": e.get("location", "N/A"),
+                "category": e.get("category", "N/A")
+            }
+            for e in response.data
+        ]
 
     except Exception as e:
-        print(f"[EventsAgent Error] {e}")
-        return [{"info": "⚠️ Error fetching events. Try again later."}]
+        print(f"[events_agent error]: {e}")
+        return [{"name": "Error", "date": "N/A", "location": "N/A", "category": "N/A"}]
